@@ -1,8 +1,11 @@
 import hashlib
 import logging
+import re
 from abc import ABC, abstractmethod
 from enum import Enum
 from pathlib import Path
+
+from blake3 import blake3
 
 
 class SumType(Enum):
@@ -49,23 +52,19 @@ class Checksum(ABC):
 
     @classmethod
     @abstractmethod
-    def compute_file_hash(cls, file: Path) -> str | None:
+    def compute_file_hash(cls, file: Path) -> str:
         """Computes the hash of a given file.
 
         Args:
             file (Path): Path to the file to hash.
 
         Returns:
-            str | None: The hex digest, or None if the algorithm is not supported.
+            str: The hex digest.
         """
         raise NotImplementedError()
 
     def verify_file(self, file: Path) -> bool:
         digest = self.compute_file_hash(file)
-
-        if digest is None:
-            logging.info(f"[{type(self).__name__}] No hash implementation, skipping verification")
-            return True
 
         logging.debug(f"[{type(self).__name__}] {file.resolve()} -> {digest}")
         return self.value == digest
@@ -105,5 +104,25 @@ class BLAKE2bSum(HashlibSum):
 
 class BLAKE3Sum(Checksum):
     @classmethod
-    def compute_file_hash(cls, file: Path) -> None:
-        return None
+    def compute_file_hash(cls, file: Path) -> str:
+        digest = blake3()
+        with file.open("rb") as stream:
+            while chunk := stream.read(cls.READ_CHUNK_SIZE):
+                digest.update(chunk)
+        return digest.hexdigest()
+
+
+def verify_sha256_manifest(file: Path, filename: str, manifest: bytes) -> bool:
+    """Check the exact publisher filename in a GNU or BSD SHA-256 manifest."""
+    name = re.escape(filename)
+    patterns = (
+        rf"([a-fA-F0-9]{{64}}) [ *](?:\./)?{name}",
+        rf"SHA256 \((?:\./)?{name}\) = ([a-fA-F0-9]{{64}})",
+    )
+    hashes = {
+        match[1].lower()
+        for line in manifest.decode("utf-8").splitlines()
+        for pattern in patterns
+        if (match := re.fullmatch(pattern, line))
+    }
+    return len(hashes) == 1 and SHA256Sum(hashes.pop()).verify_file(file)

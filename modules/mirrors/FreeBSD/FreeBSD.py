@@ -1,9 +1,9 @@
 import re
 
-import requests_cache
 from bs4 import BeautifulSoup
 
 from modules.mirrors.GenericHTTPMirror import GenericHTTPMirror
+from modules.utils import https_session
 from modules.Version import Version
 
 
@@ -28,7 +28,7 @@ class FreeBSD(GenericHTTPMirror):
         self.parent_arch = parent_arch
         arch_file_part = f"{parent_arch}-{arch}" if parent_arch != arch else arch
 
-        self.session = requests_cache.CachedSession(backend="memory")
+        self.session = https_session(cached=True)
         self.version = self._determine_latest_version()
 
         super().__init__(

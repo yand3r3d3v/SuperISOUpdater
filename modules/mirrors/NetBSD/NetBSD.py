@@ -1,19 +1,19 @@
 import re
 
-import requests_cache
 from bs4 import BeautifulSoup
 
 from modules.mirrors.GenericHTTPMirror import GenericHTTPMirror
+from modules.utils import https_session
 from modules.Version import Version
 
 
 class NetBSD(GenericHTTPMirror):
     def __init__(self, arch: str) -> None:
-        self.session = requests_cache.CachedSession(backend="memory")
+        self.session = https_session(cached=True)
         version = self._determine_latest_version()
 
         super().__init__(
-            uri=f"http://ftp.netbsd.org/pub/NetBSD/images/{version}/",
+            uri=f"https://ftp.netbsd.org/pub/NetBSD/images/{version}/",
             download_regex=rf"NetBSD-{version}-{arch}.iso",
             version=version,
             has_signature=False,
@@ -21,7 +21,7 @@ class NetBSD(GenericHTTPMirror):
 
     def _determine_latest_version(self) -> Version:
         r = self.session.get(
-            "http://ftp.netbsd.org/pub/NetBSD/images/",
+            "https://ftp.netbsd.org/pub/NetBSD/images/",
         )
         r.raise_for_status()
         soup = BeautifulSoup(r.content, features="html.parser")

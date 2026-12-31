@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import ClassVar
 
-import requests
+from modules.utils import https_session
 
 
 class WindowsConsumerDownloader:
@@ -23,6 +23,7 @@ class WindowsConsumerDownloader:
     }
 
     TIMEOUT = 30
+    _session = https_session()
 
     _session_authorized = False
     _download_page_cache = {}  # noqa: RUF012
@@ -64,7 +65,7 @@ class WindowsConsumerDownloader:
                 raise NotImplementedError("The valid Windows versions are '11', '11arm64', '10', or '8'.")
 
         if url_segment not in WindowsConsumerDownloader._download_page_cache:
-            download_page = requests.get(
+            download_page = WindowsConsumerDownloader._session.get(
                 f"https://www.microsoft.com/en-us/software-download/{url_segment}",
                 headers=WindowsConsumerDownloader._HEADERS,
                 timeout=WindowsConsumerDownloader.TIMEOUT,
@@ -102,7 +103,7 @@ class WindowsConsumerDownloader:
         logging.debug(f"[windows_consumer_download] Product edition id: `{product_edition_id}`")
 
         if not WindowsConsumerDownloader._session_authorized:
-            requests.get(
+            WindowsConsumerDownloader._session.get(
                 f"https://vlscppe.microsoft.com/tags?org_id={WindowsConsumerDownloader._ORG_ID}&session_id={WindowsConsumerDownloader._SESSION_ID}",
                 timeout=WindowsConsumerDownloader.TIMEOUT,
             )
@@ -119,7 +120,7 @@ class WindowsConsumerDownloader:
                 + f"&sessionID={WindowsConsumerDownloader._SESSION_ID}"
             )
 
-            language_skuIDs = requests.get(
+            language_skuIDs = WindowsConsumerDownloader._session.get(
                 language_skuIDs_url,
                 headers=WindowsConsumerDownloader._HEADERS,
                 timeout=WindowsConsumerDownloader.TIMEOUT,
@@ -156,7 +157,7 @@ class WindowsConsumerDownloader:
                 + f"&sessionID={WindowsConsumerDownloader._SESSION_ID}"
             )
 
-            iso_download_link_json = requests.get(
+            iso_download_link_json = WindowsConsumerDownloader._session.get(
                 iso_download_link_page,
                 headers=WindowsConsumerDownloader._HEADERS,
                 timeout=WindowsConsumerDownloader.TIMEOUT,

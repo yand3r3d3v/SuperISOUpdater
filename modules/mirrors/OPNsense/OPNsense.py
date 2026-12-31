@@ -3,17 +3,17 @@ import re
 import shutil
 from pathlib import Path
 
-import requests_cache
 from bs4 import BeautifulSoup
 
 from modules.exceptions import IntegrityCheckError
 from modules.mirrors.GenericHTTPMirror import GenericHTTPMirror
+from modules.utils import https_session
 from modules.Version import Version
 
 
 class OPNsense(GenericHTTPMirror):
     def __init__(self, arch: str, edition: str) -> None:
-        self.session = requests_cache.CachedSession(backend="memory")
+        self.session = https_session(cached=True)
         version = self._determine_latest_version()
 
         super().__init__(

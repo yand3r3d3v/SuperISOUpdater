@@ -1,10 +1,9 @@
 import re
 
-import requests_cache
 from bs4 import BeautifulSoup
 
 from modules.mirrors.GenericHTTPMirror import GenericHTTPMirror
-from modules.utils import download_file_to_tmp, pgp_receive_key
+from modules.utils import download_file_to_tmp, https_session, pgp_receive_key
 from modules.Version import Version
 
 
@@ -13,7 +12,7 @@ class OVH(GenericHTTPMirror):
     KEY_SERVER = "keyserver.ubuntu.com"
 
     def __init__(self, arch: str, edition: str) -> None:
-        self.session = requests_cache.CachedSession(backend="memory")
+        self.session = https_session(cached=True)
         version = self._determine_latest_version()
         checksum_url: str = f"https://ubuntu.mirrors.ovh.net/releases/{version}/SHA256SUMS"
 

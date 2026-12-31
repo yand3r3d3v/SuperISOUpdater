@@ -5,16 +5,18 @@ Super ISO Updater (SISOU) is a powerful tool that provides a convenient way to c
 ## Features
 
 - **Automatic ISO Updates:** Automatically check for and downloads the latest ISO versions from official sources, always using the fastest available mirror.
-- **Checksum & Signature Verification:** Verifies the integrity of every downloaded file, ensuring nothing has been corrupted or tempered with.
+- **Checksum & Signature Verification:** Checks downloaded files before replacing existing images. Mirrors with configured OpenPGP verification require a valid signature.
 - **Flexible Organization & Configuration:** Organize your ISOs exactly the way you want on your drive and manage them effortlessly. Enable, disable, or add new ones through the configuration file. (We recommend using [TreeView Mode](https://www.ventoy.net/en/doc_treeview.html) in Ventoy.)
 - **Wide ISO Support:** Compatible with a broad range of operating systems, utilities, and diagnostic tools. (See [Supported ISOs](#supported-isos))
 
 ## Getting Started
 
+HTTP downloads require HTTPS, including mirror metadata and redirects. For Kali BitTorrent downloads, the torrent file and the ISO must match the signed manifest. Some mirrors provide checksums without an OpenPGP signature. For those images, verify the publisher’s official checksum or signature independently before booting.
+
 ### Prerequisites
 
 - Python 3.12+ installed on your system.
-- GnuPG for signature verification. (Optional)
+- GnuPG for mirrors that provide OpenPGP signatures. An image from one of these mirrors is rejected if its signature cannot be verified.
 
 ### Installation
 

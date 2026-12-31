@@ -31,7 +31,7 @@ classifiers = [
 ]
 description = "A powerful tool to conveniently update all of your ISO files!"
 readme = { file = "README.md", content-type = "text/markdown" }
-requires-python = ">=3.10, <4"
+requires-python = ">=3.12, <4"
 dependencies = [
     "beautifulsoup4~=4.15",
     "python-gnupg~=0.5",
@@ -40,6 +40,11 @@ dependencies = [
     "tqdm~=4.70",
     "aria2",
     "aria2p~=0.12",
+    "blake3~=1.0",
+    "portalocker~=4.5",
+    # Security floors for transitive dependencies.
+    "certifi>=2026.10.18",
+    "soupsieve>=4.0.0",
 ]
 
 [project.urls]

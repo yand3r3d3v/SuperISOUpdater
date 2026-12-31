@@ -1,10 +1,9 @@
 import re
 
-import requests_cache
 from bs4 import BeautifulSoup
 
 from modules.mirrors.GenericHTTPMirror import GenericHTTPMirror
-from modules.utils import download_file_to_tmp, pgp_receive_key
+from modules.utils import download_file_to_tmp, https_session, pgp_receive_key
 from modules.Version import Version
 
 
@@ -14,7 +13,7 @@ class MirrorService(GenericHTTPMirror):
 
     def __init__(self, flavor: str, arch: str, edition: str) -> None:
         self.flavor = flavor
-        self.session = requests_cache.CachedSession(backend="memory")
+        self.session = https_session(cached=True)
         version = self._determine_latest_version()
         checksum_url: str = f"https://www.mirrorservice.org/sites/cdimage.ubuntu.com/cdimage/{self.flavor}/releases/{version}/release/SHA256SUMS"
 
