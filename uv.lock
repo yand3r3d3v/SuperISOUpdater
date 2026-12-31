@@ -418,7 +418,7 @@ name = "sisou"
 version = "2.5.2"
 source = { editable = "." }
 dependencies = [
-    { name = "aria2" },
+    { name = "aria2", marker = "sys_platform != 'darwin'" },
     { name = "aria2p" },
     { name = "beautifulsoup4" },
     { name = "blake3" },
@@ -438,7 +438,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "aria2" },
+    { name = "aria2", marker = "sys_platform != 'darwin'" },
     { name = "aria2p", specifier = "~=0.12" },
     { name = "beautifulsoup4", specifier = "~=4.15" },
     { name = "blake3", specifier = "~=1.0" },

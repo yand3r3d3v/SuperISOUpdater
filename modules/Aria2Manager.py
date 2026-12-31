@@ -27,16 +27,23 @@ class Aria2Manager:
     def _daemon_alive(cls) -> bool:
         return cls._process is not None and cls._process.poll() is None
 
+    @staticmethod
+    def _get_command() -> list[str] | None:
+        if aria2c_path := shutil.which("aria2c"):
+            return [aria2c_path]
+        if importlib.util.find_spec("aria2c") is not None:
+            return [sys.executable, "-m", "aria2c"]
+        return None
+
+    @classmethod
+    def is_available(cls) -> bool:
+        return cls._get_command() is not None
+
     @classmethod
     def _start_daemon(cls) -> None:
-        aria2c_path = shutil.which("aria2c")
-
-        if aria2c_path:
-            cmd = [aria2c_path]
-        elif importlib.util.find_spec("aria2c") is not None:
-            cmd = [sys.executable, "-m", "aria2c"]
-        else:
-            raise RuntimeError("aria2c executable or Python module was not found.")
+        cmd = cls._get_command()
+        if cmd is None:
+            raise RuntimeError("aria2c is required for torrent downloads. On macOS, run: brew install aria2")
 
         cmd += [
             "--enable-rpc",
