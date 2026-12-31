@@ -3,7 +3,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import ClassVar, Self
 
-from modules.Checksum import Checksum
+from modules.Checksum import Checksum, verify_sha256_manifest
 from modules.exceptions import IntegrityCheckError
 from modules.utils import pgp_check
 from modules.Version import Version
@@ -80,28 +80,21 @@ class GenericMirror(ABC):
             getattr(self, step)()
 
     def checksum_file(self, file: Path, sums: list[Checksum]) -> bool:
-        return all(checksum.verify_file(file) for checksum in sums)
+        return bool(sums) and all(checksum.verify_file(file) for checksum in sums)
 
-    def signature_check(self, file: Path) -> None:
+    def signature_check(self, file: Path, *, published_name: str | None = None) -> None:
         if not self.has_signature:
             return
 
-        sig_error: str | None = None
-        signature_success: bool
+        manifest = self.signed_file
         try:
-            signature_success = pgp_check(
-                (self.signed_file or file),
-                signature=self.signature,
-                public_key=self.public_key,
-            )
-        except Exception as e:
-            signature_success = False
-            sig_error = str(e)
-
-        if not signature_success:
-            if file:
-                file.unlink()
-            raise IntegrityCheckError(f"Integrity check failed! (Signature){f': {sig_error}' if sig_error else ''}")
+            if not pgp_check(manifest or file, signature=self.signature, public_key=self.public_key):
+                raise ValueError("Invalid OpenPGP signature.")
+            if manifest and not verify_sha256_manifest(file, published_name or file.name, manifest.read_bytes()):
+                raise ValueError("Downloaded file does not match the signed SHA-256 manifest.")
+        except Exception as exc:
+            file.unlink(missing_ok=True)
+            raise IntegrityCheckError(f"Integrity check failed! (Signature: {exc})") from exc
 
     def download_and_verify(self, file: Path) -> None:
         """Downloads a file and verifies its integrity through checksum and signature.

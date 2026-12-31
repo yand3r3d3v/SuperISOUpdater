@@ -1,10 +1,9 @@
 import re
 
-import requests_cache
 from bs4 import BeautifulSoup
 
 from modules.mirrors.GenericHTTPMirror import GenericHTTPMirror
-from modules.utils import download_file_to_tmp, pgp_receive_key
+from modules.utils import download_file_to_tmp, https_session, pgp_receive_key
 from modules.Version import Version
 
 
@@ -14,12 +13,12 @@ class Ubuntu(GenericHTTPMirror):
 
     def __init__(self, flavor: str, arch: str, edition: str) -> None:
         self.flavor = flavor
-        self.session = requests_cache.CachedSession(backend="memory")
+        self.session = https_session(cached=True)
         version = self._determine_latest_version()
-        checksum_url: str = f"http://cdimages.ubuntu.com/{self.flavor}/releases/{version}/release/SHA256SUMS"
+        checksum_url: str = f"https://cdimages.ubuntu.com/{self.flavor}/releases/{version}/release/SHA256SUMS"
 
         super().__init__(
-            uri=f"http://cdimages.ubuntu.com/{self.flavor}/releases/{version}/release/",
+            uri=f"https://cdimages.ubuntu.com/{self.flavor}/releases/{version}/release/",
             download_regex=rf"{self.flavor}-{version}-{edition}-{arch}.iso",
             version=version,
             signed_file=download_file_to_tmp(checksum_url),
@@ -27,7 +26,7 @@ class Ubuntu(GenericHTTPMirror):
 
     def _determine_latest_version(self) -> Version:
         ver_r = self.session.get(
-            f"http://cdimages.ubuntu.com/{self.flavor}/releases/",
+            f"https://cdimages.ubuntu.com/{self.flavor}/releases/",
         )
         ver_r.raise_for_status()
         ver_soup = BeautifulSoup(ver_r.content, features="html.parser")
@@ -42,7 +41,7 @@ class Ubuntu(GenericHTTPMirror):
             if current_version and current_version > latest_version:
                 # Need to filter out pre-releases
                 rel_r = self.session.get(
-                    f"http://cdimages.ubuntu.com/{self.flavor}/releases/{current_version}/",
+                    f"https://cdimages.ubuntu.com/{self.flavor}/releases/{current_version}/",
                 )
                 rel_r.raise_for_status()
                 rel_soup = BeautifulSoup(rel_r.content, features="html.parser")

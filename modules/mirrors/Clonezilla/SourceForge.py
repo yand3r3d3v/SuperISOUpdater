@@ -1,22 +1,20 @@
 import re
 
-import requests_cache
-
 from modules.Checksum import Checksum, SumType
 from modules.DotDashVersion import DotDashVersion
 from modules.mirrors.GenericHTTPMirror import GenericHTTPMirror
-from modules.utils import download_file_to_tmp, parse_hash, pgp_receive_key
+from modules.utils import download_file_to_tmp, https_session, parse_hash, pgp_receive_key
 
 CHECKSUM_URL: str = "https://clonezilla.org/downloads/stable/data/CHECKSUMS.TXT"
 
 
 class SourceForge(GenericHTTPMirror):
     # From https://clonezilla.org/gpg-verify.php
-    KEY_ID = "667857D045599AFD"
+    KEY_ID = "54C0821A48715DAFD61BFCAF667857D045599AFD"
     KEY_SERVER = "keys.openpgp.org"
 
     def __init__(self, arch) -> None:
-        self.session = requests_cache.CachedSession(backend="memory")
+        self.session = https_session(cached=True)
         super().__init__(
             uri=CHECKSUM_URL,
             download_regex=rf"clonezilla-live-([\d\.-]+)-{arch}.iso",

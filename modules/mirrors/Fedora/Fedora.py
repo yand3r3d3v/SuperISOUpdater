@@ -1,17 +1,17 @@
 import re
+from pathlib import Path
 
-import requests_cache
-
-from modules.Checksum import Checksum, SumType
+from modules.Checksum import Checksum, SumType, verify_sha256_manifest
+from modules.exceptions import IntegrityCheckError
 from modules.mirrors.GenericHTTPMirror import GenericHTTPMirror
-from modules.utils import pgp_check_message
+from modules.utils import https_session, verified_pgp_message
 from modules.Version import Version
 
 
 class Fedora(GenericHTTPMirror):
     def __init__(self, arch: str, edition: str, spin: bool) -> None:
         self.spin = spin
-        self.session = requests_cache.CachedSession(backend="memory")
+        self.session = https_session(cached=True)
         version = self.determine_version()
         if self.spin:
             url = f"https://download.fedoraproject.org/pub/fedora/linux/releases/{version}/Spins/{arch}/iso/"
@@ -52,8 +52,6 @@ class Fedora(GenericHTTPMirror):
 
     def _determine_sums(self) -> list[Checksum]:
         sums: list[Checksum] = []
-        if self.spin:
-            return sums
         sum_file = self.__get_checksum_file()
         sum_file_text = sum_file.text.strip()
         for line in sum_file_text.splitlines():
@@ -75,5 +73,11 @@ class Fedora(GenericHTTPMirror):
     def _determine_signature(self) -> bytes:
         return self.__get_checksum_file().content
 
-    def signature_check(self, _) -> bool:
-        return pgp_check_message(self.signature, self.public_key)
+    def signature_check(self, file: Path, *, published_name: str | None = None) -> None:
+        try:
+            manifest = verified_pgp_message(self.signature, self.public_key)
+            if not verify_sha256_manifest(file, published_name or self.published_filename, manifest):
+                raise ValueError("Downloaded file does not match the signed SHA-256 manifest.")
+        except Exception as exc:
+            file.unlink(missing_ok=True)
+            raise IntegrityCheckError(f"Integrity check failed! (Signature: {exc})") from exc

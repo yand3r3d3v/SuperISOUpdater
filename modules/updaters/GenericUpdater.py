@@ -5,6 +5,8 @@ import re
 from abc import ABC
 from pathlib import Path
 
+from portalocker import Lock
+
 from modules.exceptions import NoMirrorsError
 from modules.ISOPath import ISOPath
 from modules.mirrors.GenericMirrorManager import GenericMirrorManager
@@ -127,16 +129,25 @@ class GenericUpdater(ABC):  # noqa: B024
             )
         )
 
-        try:
-            self.mirror_mgr.attempt_download(new_file)
-        except NoMirrorsError as e:
-            new_file.unlink(missing_ok=True)
-            raise RuntimeError from e
+        # Keep resumable partials out of the set of bootable images.
+        staging_root = new_file.parent / ".sisou"
+        staging_root.mkdir(mode=0o700, exist_ok=True)
+        (staging_root / ".ventoyignore").touch(exist_ok=True)
+        work_dir = staging_root / new_file.name
+        work_dir.mkdir(mode=0o700, exist_ok=True)
+        with Lock(str(work_dir / "download.lock")):
+            staged_file = work_dir / f"{new_file.name}.download"
+            try:
+                self.mirror_mgr.attempt_download(staged_file)
+            except NoMirrorsError as exc:
+                staged_file.unlink(missing_ok=True)
+                raise RuntimeError from exc
 
-        # If the installation was successful and we had a previous version installed, remove it
-        if (old_file := self._get_local_file()) and old_file != new_file:
-            logging.debug(f"[GenericUpdater.install_latest_version] Removing old file: {old_file}")
-            old_file.unlink()
+            old_file = self._get_local_file()
+            staged_file.replace(new_file)
+            if old_file and old_file != new_file:
+                logging.debug(f"[GenericUpdater.install_latest_version] Removing old file: {old_file}")
+                old_file.unlink(missing_ok=True)
 
     def _extract_version(self, check_path: Path | None) -> Version | None:
         found_version: Version | None = None

@@ -4,16 +4,14 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import ClassVar, Self
-from urllib.parse import urljoin
+from urllib.parse import unquote, urljoin, urlsplit
 
-import requests
-import requests_cache
 from bs4 import BeautifulSoup
 
 from modules.Checksum import Checksum, SumType
 from modules.exceptions import DownloadLinkNotFoundError
 from modules.mirrors.GenericMirror import GenericMirror
-from modules.utils import download_file, parse_hash
+from modules.utils import download_file, https_session, parse_hash
 from modules.Version import Version
 
 
@@ -57,7 +55,7 @@ class GenericHTTPMirror(GenericMirror):
         self._version_regex: str | None = version_regex
         self.version: Version | None = version
         self.headers: dict[str, str] | None = headers
-        self.session = requests_cache.CachedSession(backend="memory")
+        self.session = https_session(cached=True)
 
     def _init_version(self) -> None:
         if self.version:
@@ -237,7 +235,10 @@ class GenericHTTPMirror(GenericMirror):
 
     def _determine_speed(self) -> float:
         PROBE_BYTES: int = 512 * 1024  # 512 KB
-        with requests.get(self.download_link, stream=True, timeout=10, headers=self.headers) as response:
+        with (
+            https_session() as session,
+            session.get(self.download_link, stream=True, timeout=10, headers=self.headers) as response,
+        ):
             response.raise_for_status()
             start = time.time_ns()
             total_size = 0
@@ -250,6 +251,13 @@ class GenericHTTPMirror(GenericMirror):
         if elapsed_time == 0:
             return float("inf")
         return total_size / elapsed_time
+
+    @property
+    def published_filename(self) -> str:
+        return unquote(urlsplit(self.download_link).path.rsplit("/", 1)[-1])
+
+    def signature_check(self, file: Path, *, published_name: str | None = None) -> None:
+        super().signature_check(file, published_name=published_name or self.published_filename)
 
     def _download_file(self, file: Path) -> None:
         download_file(self.download_link, file)

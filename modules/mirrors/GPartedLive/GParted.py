@@ -1,11 +1,9 @@
 import re
 
-import requests_cache
-
 from modules.Checksum import Checksum, SumType
 from modules.DotDashVersion import DotDashVersion
 from modules.mirrors.GenericHTTPMirror import GenericHTTPMirror
-from modules.utils import download_file_to_tmp, parse_hash, pgp_receive_key
+from modules.utils import download_file_to_tmp, https_session, parse_hash, pgp_receive_key
 
 CHECKSUM_URL: str = "https://gparted.org/gparted-live/stable/CHECKSUMS.TXT"
 
@@ -15,7 +13,7 @@ class GParted(GenericHTTPMirror):
     KEY_SERVER = "keys.openpgp.org"
 
     def __init__(self, arch: str) -> None:
-        self.session = requests_cache.CachedSession(backend="memory")
+        self.session = https_session(cached=True)
         super().__init__(
             uri="https://gparted.org/download.php",
             download_regex=rf"gparted-live-.+-{arch}\.iso",

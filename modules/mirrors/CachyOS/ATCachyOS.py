@@ -1,10 +1,9 @@
 import re
 
-import requests_cache
 from bs4 import BeautifulSoup
 
 from modules.mirrors.GenericHTTPMirror import GenericHTTPMirror
-from modules.utils import pgp_receive_key
+from modules.utils import https_session, pgp_receive_key
 from modules.Version import Version
 
 
@@ -13,7 +12,7 @@ class ATCachyOS(GenericHTTPMirror):
     KEY_SERVER = "keys.openpgp.org"
 
     def __init__(self, edition: str) -> None:
-        self.session = requests_cache.CachedSession(backend="memory")
+        self.session = https_session(cached=True)
         self.edition = edition
         version = self._determine_latest_version()
 

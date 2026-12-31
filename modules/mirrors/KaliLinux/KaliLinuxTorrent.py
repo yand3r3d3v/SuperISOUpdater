@@ -104,13 +104,15 @@ class KaliLinuxTorrent(GenericHTTPMirror):
             if not self.checksum_file(torrent_file, self.torrent_checksums):
                 raise IntegrityCheckError("Integrity check failed for torrent file! (Checksum)")
 
+            self.signature_check(torrent_file)
             torrent_folder = Aria2Manager.download_torrent(torrent_file, file)
 
-            downloaded_iso = next(torrent_folder.glob("*.iso"), None)
-            if not downloaded_iso:
+            iso_name = self.published_filename.removesuffix(".torrent")
+            downloaded_iso = torrent_folder / Path(iso_name).name
+            if not downloaded_iso.is_file():
                 raise FileNotFoundError("Downloaded torrent did not contain an ISO file")
 
-            self.signature_check(downloaded_iso)
+            self.signature_check(downloaded_iso, published_name=iso_name)
 
             if not self.checksum_file(downloaded_iso, self.iso_checksums):
                 raise IntegrityCheckError("Integrity check failed for ISO file! (Checksum)")

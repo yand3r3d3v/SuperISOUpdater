@@ -27,110 +27,59 @@ def logging_critical_exception(msg, *args, **kwargs):
     logging.critical(f"{msg}\n{traceback.format_exc()}", *args, **kwargs)
 
 
+def https_session(*, cached: bool = False) -> requests.Session:
+    """Reject cleartext requests, including redirects from HTTPS."""
+    session = requests_cache.CachedSession(backend="memory") if cached else requests.Session()
+    session.adapters.pop("http://").close()
+    return session
+
+
+@contextmanager
+def temporary_keyring():
+    with tempfile.TemporaryDirectory(prefix="sisou-gpg-") as directory:
+        try:
+            gpg = gnupg.GPG(gnupghome=directory, options=["--no-auto-key-retrieve"])
+        except OSError as exc:
+            raise RuntimeError("GnuPG is required to verify this download.") from exc
+        yield gpg
+
+
+@contextmanager
+def verification_keyring(public_key: str | bytes):
+    if not public_key:
+        raise ValueError("The publisher's public key is missing.")
+    with temporary_keyring() as gpg:
+        if not gpg.import_keys(public_key).count:
+            raise ValueError("Public key could not be imported.")
+        yield gpg
+
+
 def pgp_check(file_path: Path, signature: str | bytes, public_key: str | bytes) -> bool:
-    """Verifies the signature of a file against a public key
-
-    Args:
-        file_path (Path): Path to the file to check
-        signature (str | bytes): Signature
-        public_key (str | bytes): Public Key
-
-    Raises:
-        ValueError: If the supplied public key could not be imported.
-
-    Returns:
-        bool: Whether the check was successful or not
-    """
-    try:
-        gpg = gnupg.GPG()
-    except OSError:
-        logging.warning(
-            "GnuPG check skipped because GnuPG is not installed. Consider installing it: https://www.gnupg.org/download/#binary"
-        )
-        return True
-
-    if isinstance(public_key, str):
-        public_key = public_key.encode()
+    """Verify a detached signature using only the supplied publisher keys."""
     if isinstance(signature, str):
         signature = signature.encode()
-
-    import_result = gpg.import_keys(public_key)
-    if not import_result.count:
-        raise ValueError("Public key could not be imported.")
-
-    sig_filelike = BytesIO(signature)
-
-    with open(file_path, "rb") as f:
-        verify_result = gpg.verify_file(sig_filelike, f.name)
-
-    result = verify_result.valid
-
-    logging.debug(f"[pgp_check] {file_path.resolve()}: Signature is{' ' if result else ' not '}valid")
-
-    return result
+    with verification_keyring(public_key) as gpg:
+        return gpg.verify_file(BytesIO(signature), str(file_path)).valid
 
 
-def pgp_check_message(signed_message: str | bytes, public_key: str | bytes) -> bool:
-    """Verifies a PGP signed message
-    Args:
-        signed_message (str | bytes): The full cleartext signed message, including
-                                      the PGP headers, body, and signature block.
-        public_key (str | bytes): Public key to verify against.
-    Raises:
-        ValueError: If the supplied public key could not be imported.
-    Returns:
-        bool: Whether the signature is valid.
-    """
-    try:
-        gpg = gnupg.GPG()
-    except OSError:
-        logging.warning(
-            "GnuPG check skipped because GnuPG is not installed. "
-            "Consider installing it: https://www.gnupg.org/download/#binary"
-        )
-        return True
-
-    if isinstance(public_key, str):
-        public_key = public_key.encode()
-    if isinstance(signed_message, str):
-        signed_message = signed_message.encode()
-
-    import_result = gpg.import_keys(public_key)
-    if not import_result.count:
-        raise ValueError("Public key could not be imported.")
-
-    verify_result = gpg.verify(signed_message)
-    result = verify_result.valid
-
-    logging.debug(f"[pgp_check_message] Signature is{' ' if result else ' not '}valid")
-    return result
+def verified_pgp_message(signed_message: bytes, public_key: str | bytes) -> bytes:
+    """Return only the cleartext emitted by GnuPG for a valid signed message."""
+    with verification_keyring(public_key) as gpg:
+        result = gpg.decrypt(signed_message)
+        if result.returncode != 0 or not result.valid:
+            raise ValueError("Invalid OpenPGP signature on the checksum manifest.")
+        return result.data
 
 
-def pgp_receive_key(key_id: str, keyserver: str) -> bytes | None:
-    """
-    Receive a PGP key from a keyserver and import it into the local GPG keyring.
-
-    Args:
-        key_id (str): The key ID, fingerprint, or short key of the public key to retrieve.
-        keyserver (str): The keyserver to use.
-
-    Returns:
-        bytes | None: The key in bytes if successful.
-    """
-    try:
-        gpg = gnupg.GPG()
-    except OSError:
-        # gpp is not installed
-        return None
-    logging.debug(f"[pgp_receive_key] Receiving key {key_id} from {keyserver}")
-    import_result = gpg.recv_keys(keyserver, key_id)
-    if import_result.count > 0:
-        key_ascii = gpg.export_keys(key_id)
-        if key_ascii:
-            logging.debug(f"[pgp_receive_key] Successfully imported key {key_id}")
-            return key_ascii.encode("utf-8")
-
-    logging.warning(f"[pgp_receive_key] Key {key_id} could not be found or imported")
+def pgp_receive_key(key_id: str, keyserver: str) -> bytes:
+    """Fetch and export the configured publisher key from an isolated keyring."""
+    server = f"hkps://{keyserver}"
+    with temporary_keyring() as gpg:
+        gpg.recv_keys(server, key_id)
+        key = gpg.export_keys(key_id)
+        if not key:
+            raise ValueError(f"Public key {key_id} could not be retrieved from {server}.")
+        return key.encode("utf-8")
 
 
 def parse_hash(hashes: str, match_regex: str, hash_position_in_line: int):
@@ -179,7 +128,10 @@ def download_file(url: str, local_file: Path, progress_bar: bool = True) -> None
     )
 
     try:
-        with requests.get(url, stream=True, headers=headers) as r:  # noqa: S113
+        with (
+            https_session() as session,
+            session.get(url, stream=True, headers=headers, timeout=30) as r,
+        ):
             if initial_pos and r.status_code == 416:
                 part_file.rename(local_file)
                 return
@@ -256,9 +208,9 @@ def extract_matching_zip_file(zip_path: Path, pattern: str) -> Generator[Path]:
 
 
 def download_file_to_tmp(url) -> Path:
-    session = requests_cache.CachedSession(backend="memory")
-    r = session.get(url)
-    r.raise_for_status()
+    with https_session() as session:
+        r = session.get(url, timeout=30)
+        r.raise_for_status()
 
     sig_file = tempfile.NamedTemporaryFile(delete=False, prefix="sisou_", mode="wb")  # noqa: SIM115
     sig_file.write(r.content)
