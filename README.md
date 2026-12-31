@@ -18,6 +18,17 @@ HTTP downloads require HTTPS, including mirror metadata and redirects. For Kali 
 - Python 3.12+ installed on your system.
 - GnuPG for mirrors that provide OpenPGP signatures. An image from one of these mirrors is rejected if its signature cannot be verified.
 
+### macOS prerequisites
+
+Install GnuPG for signed images. To enable Kali Linux torrent downloads, also install aria2. If aria2 is unavailable, SISOU uses HTTPS for Kali Linux.
+
+```sh
+brew install gnupg
+brew install aria2  # Optional for torrents
+```
+
+The `gpg` and `aria2c` executables should be on your `PATH`. Apple Silicon and Intel use the same commands.
+
 ### Installation
 
 Pick whichever method works best for you:
@@ -97,6 +108,14 @@ sisou E:
 ```sh
 sisou /run/media/joshua/Ventoy/
 ```
+
+#### Example on macOS
+
+```sh
+sisou "/Volumes/Ventoy"
+```
+
+Use the name of the mounted volume under `/Volumes`. The first run creates `sisou.toml` in that volume.
 
 ### Logging
 

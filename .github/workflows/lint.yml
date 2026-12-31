@@ -16,3 +16,36 @@ jobs:
 
       - name: Run linters
         run: ./lint.sh
+
+  macos:
+    strategy:
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v10.2.0
+
+      - name: Run tests
+        run: uv run --locked --python 3.12 python -m unittest discover -s tests
+
+      - name: Test a fresh wheel installation
+        shell: bash
+        run: |
+          uv build --wheel --python 3.12 --out-dir "$RUNNER_TEMP/sisou-dist"
+          uv venv --python 3.12 "$RUNNER_TEMP/sisou-wheel-env"
+          uv pip install --python "$RUNNER_TEMP/sisou-wheel-env/bin/python" "$RUNNER_TEMP"/sisou-dist/*.whl
+          config_dir=$(mktemp -d "$RUNNER_TEMP/sisou-config.XXXXXX")
+          "$RUNNER_TEMP/sisou-wheel-env/bin/sisou" --version
+          (cd "$RUNNER_TEMP" && "$RUNNER_TEMP/sisou-wheel-env/bin/sisou" "$config_dir")
+          test -s "$config_dir/sisou.toml"
+
+      - name: Test Homebrew aria2
+        shell: bash
+        run: |
+          brew install aria2
+          export PATH="$(brew --prefix aria2)/bin:$PATH"
+          cd "$RUNNER_TEMP"
+          sisou_python="$RUNNER_TEMP/sisou-wheel-env/bin/python"
+          "$sisou_python" -c 'from modules.Aria2Manager import Aria2Manager; print(Aria2Manager.get_api().client.get_version())'
